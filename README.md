@@ -51,7 +51,7 @@ pip install essentia
 ### Development Install
 
 ```bash
-git clone https://github.com/dallman/crate-digger.git
+git clone https://github.com/dallman2/crate-digger.git
 cd crate-digger
 uv sync
 ```
