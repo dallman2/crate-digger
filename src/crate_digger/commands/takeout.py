@@ -1,18 +1,23 @@
-"""Fill missing title/artist/album tags from Google Takeout's 'music uploads metadata.csv'.
+"""`crate takeout-tags`: fill missing tags from Google Takeout's 'music uploads metadata.csv'.
 
 Matching: Google derives filenames from the song title (replacing ' / " | ? * : < > \\ with _)
 and appends (1), (2)... for duplicate titles. Rows sharing a filename stem are assigned to
 files by closest duration. Only EMPTY tags are filled; existing tags are never changed.
-
-Usage:
-    python takeout_csv_tags.py <music_dir>            # dry run (default): report only
-    python takeout_csv_tags.py <music_dir> --apply    # write tags, log changes to JSON
 """
-import argparse, csv, json, os, re, sys, time, unicodedata
+import csv, json, os, re, sys, time, unicodedata
 from collections import defaultdict
 
 from mutagen.id3 import ID3, TALB, TIT2, TPE1, ID3NoHeaderError
 from mutagen.mp3 import MP3
+
+NAME = "takeout-tags"
+HELP = "Fill empty title/artist/album tags from a Google Takeout music CSV"
+DESCRIPTION = __doc__
+EPILOG = """
+Examples:
+  crate takeout-tags <music_dir>            # dry run (default): report only
+  crate takeout-tags <music_dir> --apply    # write tags, log changes to JSON
+"""
 
 CSV_NAME = "music uploads metadata.csv"
 MAX_DURATION_DIFF = 3.0  # seconds
@@ -47,17 +52,22 @@ def existing_tags(path):
     return {f: str(t[f]).strip() for f in FRAME if f in t and str(t[f]).strip()}
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("music_dir")
+def add_arguments(ap):
+    ap.add_argument("music_dir", help=f"folder with the MP3s and '{CSV_NAME}'")
     ap.add_argument("--apply", action="store_true", help="write tags (default is dry run)")
     ap.add_argument("--log", default=None, help="JSON change log path (default: in music_dir)")
     ap.add_argument("--workers", type=int, default=8, help="parallel write threads")
     ap.add_argument("--dump-matches", default=None, help="write {filename: matched CSV row} JSON")
-    args = ap.parse_args()
-    M = args.music_dir
 
-    rows = list(csv.DictReader(open(os.path.join(M, CSV_NAME), encoding="utf-8-sig")))
+
+def run(args):
+    M = args.music_dir
+    csv_path = os.path.join(M, CSV_NAME)
+    if not os.path.exists(csv_path):
+        print(f"error: {csv_path} not found", file=sys.stderr)
+        return 1
+
+    rows = list(csv.DictReader(open(csv_path, encoding="utf-8-sig")))
     by_stem = defaultdict(list)
     for i, r in enumerate(rows):
         by_stem[stem_of_title(r["Song Title"])].append(i)
@@ -196,7 +206,4 @@ def main():
     with open(log_path, "w", encoding="utf-8") as fh:
         json.dump(log, fh, ensure_ascii=False, indent=1)
     print(f"\nWrote tags to {len(log)} files ({errors} errors). Log: {log_path}")
-
-
-if __name__ == "__main__":
-    main()
+    return 1 if errors else 0

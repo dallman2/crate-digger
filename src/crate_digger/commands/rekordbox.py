@@ -1,16 +1,25 @@
-"""Point Rekordbox tracks at the re-downloaded Takeout files.
+"""`crate rekordbox`: Rekordbox library maintenance.
 
-Matches each missing track's old filename to the new folder: exact name first, then (for
-names the old export truncated) a filename-prefix match disambiguated by duration.
-Rekordbox MUST be closed. --apply backs up ~/Library/Pioneer/rekordbox first.
-
-    python relocate_rekordbox.py <new_music_dir> [--deleted deleted_list.txt] [--apply]
+relocate: point Rekordbox tracks at re-downloaded Takeout files. Matches each missing
+track's old filename to the new folder: exact name first, then (for names the old export
+truncated) a filename-prefix match disambiguated by duration. Rekordbox MUST be closed.
+--apply backs up ~/Library/Pioneer/rekordbox first.
 """
-import argparse, os, re, shutil, sys, time, unicodedata
+import os, re, shutil, sys, time, unicodedata
 from collections import defaultdict
 
 from mutagen.mp3 import MP3
-from pyrekordbox import MasterDatabase
+
+NAME = "rekordbox"
+HELP = "Rekordbox library maintenance (relocate missing tracks)"
+DESCRIPTION = __doc__
+EPILOG = """
+Examples:
+  crate rekordbox relocate <new_music_dir>                       # dry run
+  crate rekordbox relocate <new_music_dir> --deleted list.txt --apply
+
+Requires: pip install 'crate-digger[rekordbox]'
+"""
 
 RB_DIR = os.path.expanduser("~/Library/Pioneer/rekordbox")
 OLD_MARKER = "/Takeout/YouTube and YouTube Music/music (library and uploads)/"
@@ -18,12 +27,24 @@ DUP = re.compile(r"\s?\((\d+)\)$")
 nfc = lambda s: unicodedata.normalize("NFC", s)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("music_dir")
-    ap.add_argument("--deleted", help="text file of filenames deliberately deleted")
-    ap.add_argument("--apply", action="store_true")
-    args = ap.parse_args()
+def add_arguments(parser):
+    sub = parser.add_subparsers(dest="rb_action", metavar="<action>", required=True)
+    p = sub.add_parser("relocate", help="point missing Takeout tracks at a new music folder")
+    p.add_argument("music_dir")
+    p.add_argument("--deleted", help="text file of filenames deliberately deleted")
+    p.add_argument("--apply", action="store_true", help="write changes (default is dry run)")
+
+
+def run(args):
+    return relocate(args)
+
+
+def relocate(args):
+    try:
+        from pyrekordbox import MasterDatabase
+    except ImportError:
+        print("error: needs pyrekordbox:  uv tool install 'crate-digger[rekordbox]'", file=sys.stderr)
+        return 1
     M = args.music_dir.rstrip("/")
 
     if subprocess_running("rekordbox"):
@@ -103,7 +124,3 @@ def main():
 def subprocess_running(name):
     import subprocess
     return subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0
-
-
-if __name__ == "__main__":
-    main()

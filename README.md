@@ -1,8 +1,21 @@
 # Crate-Digger
 
-Music metadata reconstruction tool using acoustic fingerprinting. Designed for restoring metadata to music libraries exported from Google Takeout or other sources with corrupted/missing tags.
+A set of CLI tools for building and repairing a music library, under one command: `crate`.
 
-## Features
+| Command | What it does |
+|---------|--------------|
+| `crate tag <dir>` | Identify tracks by acoustic fingerprint and write title/artist/album/BPM/key tags |
+| `crate ytm <playlist>` | Download a YouTube Music playlist as a tagged album of 256 kbps `.m4a` files |
+| `crate takeout-tags <dir>` | Fill empty tags from Google Takeout's `music uploads metadata.csv` |
+| `crate rekordbox relocate <dir>` | Point missing Rekordbox tracks at re-downloaded files |
+| `crate inspect <file>...` | Show a file's length, bitrate, cover art and tags |
+
+`crate-digger` is an alias for `crate`, and `crate-digger <dir>` still means `crate tag <dir>`.
+Run `crate <command> --help` for options. See [Other commands](#other-commands) below.
+
+## `crate tag` features
+
+Music metadata reconstruction using acoustic fingerprinting. Designed for restoring metadata to music libraries exported from Google Takeout or other sources with corrupted/missing tags.
 
 - **Acoustic Fingerprinting**: Identifies tracks by their audio content, not unreliable metadata
 - **MusicBrainz Integration**: Fetches high-quality metadata (title, artist, album, year, genre)
@@ -53,8 +66,20 @@ pip install essentia
 ```bash
 git clone https://github.com/dallman2/crate-digger.git
 cd crate-digger
-uv sync
+uv sync --all-extras
+
+# Put an editable `crate` on your PATH (repo edits take effect immediately)
+uv tool install -e '.[all]'
 ```
+
+### Optional extras
+
+| Extra | Needed for |
+|-------|-----------|
+| `analysis` | BPM/key detection in `crate tag` (librosa) |
+| `ytm` | `crate ytm` (ytmusicapi; also `brew install yt-dlp ffmpeg`) |
+| `rekordbox` | `crate rekordbox` (pyrekordbox) |
+| `all` | everything above |
 
 ## Quick Start
 
@@ -67,7 +92,7 @@ Choose one method:
 export ACOUSTID_API_KEY="your-key-here"
 
 # Option B: Config file
-crate-digger --init-config
+crate tag --init-config
 # Then edit ~/.config/crate-digger/config.toml
 ```
 
@@ -75,26 +100,26 @@ crate-digger --init-config
 
 ```bash
 # Process 50 random files without modifying anything
-crate-digger --sample 50 --dry-run ~/Music
+crate tag --sample 50 --dry-run ~/Music
 ```
 
 ### 3. Process your library
 
 ```bash
 # Full processing
-crate-digger ~/Music
+crate tag ~/Music
 
 # With file renaming
-crate-digger --rename ~/Music
+crate tag --rename ~/Music
 
 # Resume interrupted processing
-crate-digger --resume ~/Music
+crate tag --resume ~/Music
 ```
 
 ## Usage
 
 ```
-crate-digger [OPTIONS] <input_directory>
+crate tag [OPTIONS] <input_directory>
 
 Options:
   --api-key TEXT          AcoustID API key
@@ -124,10 +149,10 @@ Options:
 
 ```bash
 # Quick test with 50 random files
-crate-digger --sample 50 --dry-run ~/Music
+crate tag --sample 50 --dry-run ~/Music
 
 # Reproducible test (same files each time)
-crate-digger --sample 50 --seed 42 --dry-run ~/Music
+crate tag --sample 50 --seed 42 --dry-run ~/Music
 ```
 
 ### Process Google Takeout export
@@ -135,14 +160,14 @@ crate-digger --sample 50 --seed 42 --dry-run ~/Music
 ```bash
 # Google Takeout creates JSON files alongside audio
 # Crate-digger uses these as fallback metadata
-crate-digger ~/Downloads/Takeout/Google\ Play\ Music/
+crate tag ~/Downloads/Takeout/Google\ Play\ Music/
 ```
 
 ### DJ library preparation
 
 ```bash
 # Full processing with Camelot keys and file renaming
-crate-digger \
+crate tag \
   --key-format camelot \
   --rename \
   --confidence 0.8 \
@@ -154,13 +179,13 @@ crate-digger \
 
 ```bash
 # First run: expect 3-4 hours (rate limited by MusicBrainz API)
-crate-digger ~/Music
+crate tag ~/Music
 
 # If interrupted, resume:
-crate-digger --resume ~/Music
+crate tag --resume ~/Music
 
 # Subsequent runs are fast (cache hits)
-crate-digger ~/Music  # Near-instant for unchanged files
+crate tag ~/Music  # Near-instant for unchanged files
 ```
 
 ## Configuration
@@ -168,7 +193,7 @@ crate-digger ~/Music  # Near-instant for unchanged files
 Create a config file:
 
 ```bash
-crate-digger --init-config
+crate tag --init-config
 ```
 
 Edit `~/.config/crate-digger/config.toml`:
@@ -252,7 +277,7 @@ Get a free key at https://acoustid.org/new-application, then:
 ```bash
 export ACOUSTID_API_KEY="your-key"
 # or
-crate-digger --init-config  # Then edit the config file
+crate tag --init-config  # Then edit the config file
 ```
 
 ### "Essentia not available"
@@ -266,8 +291,53 @@ pip install essentia
 
 Files with AcoustID score < 0.7 are moved to quarantine. Adjust threshold:
 ```bash
-crate-digger --confidence 0.5 ~/Music  # More lenient
+crate tag --confidence 0.5 ~/Music  # More lenient
 ```
+
+## Other commands
+
+### `crate ytm`: YouTube Music playlists
+
+```bash
+crate ytm "https://music.youtube.com/playlist?list=PL..."
+crate ytm PL... --browser safari --keep-albums --album "Late Night"
+```
+
+- Saves to `~/Music/YouTube Music/<playlist title>/` as `NN - Artist - Title.m4a`, tagged as one
+  compilation album (track numbers, album artist "Various Artists", cover art). `--keep-albums`
+  keeps each song's real album instead.
+- Reads your login from the browser's cookies (`--browser`, default `chrome`), so log into
+  music.youtube.com there first. Premium accounts get 256 kbps AAC; free accounts about 128 kbps.
+  On macOS you get one Keychain prompt per run; choose **Always Allow** to stop it.
+- Playlists often contain dead video IDs that YouTube Music quietly replaces with another copy of
+  the song. `crate ytm` gets the playable IDs from YouTube Music's API, so those tracks still download.
+- Re-running only fetches tracks you don't already have (tracked in `.archive.txt`).
+- Public and unlisted playlists only.
+
+### `crate takeout-tags`: Google Takeout CSV
+
+```bash
+crate takeout-tags ~/Music/Takeout            # dry run: report only
+crate takeout-tags ~/Music/Takeout --apply    # write tags, log changes to JSON
+```
+
+Matches files to rows of `music uploads metadata.csv` by title-derived filename and duration.
+Only empty tags are filled.
+
+### `crate rekordbox relocate`
+
+```bash
+crate rekordbox relocate ~/Music/Takeout                  # dry run
+crate rekordbox relocate ~/Music/Takeout --deleted gone.txt --apply
+```
+
+Rekordbox must be closed. `--apply` backs up `~/Library/Pioneer/rekordbox` first.
+
+### Adding a command
+
+Create `src/crate_digger/commands/<name>.py` defining `NAME`, `HELP`, `add_arguments(parser)`
+and `run(args) -> int`, then add it to `COMMANDS` in `commands/__init__.py`. Shared library code
+lives in `src/crate_digger/core/`.
 
 ## License
 
