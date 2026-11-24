@@ -51,9 +51,6 @@ Examples:
   # Resume interrupted processing
   crate-digger --resume ~/Music
 
-  # Download from YouTube / YouTube Music / SoundCloud, then process
-  crate-digger --url https://soundcloud.com/artist/track ~/Music/new
-
 Environment Variables:
   ACOUSTID_API_KEY    AcoustID API key
   CRATE_DIGGER_CONFIG Path to config file
@@ -66,18 +63,7 @@ Config File:
     parser.add_argument(
         "input_directory",
         type=Path,
-        nargs="?",
-        help="Directory containing audio files to process "
-        "(with --url: where downloads are saved; default ./crate-digger-downloads)",
-    )
-
-    parser.add_argument(
-        "--url",
-        action="append",
-        default=[],
-        metavar="URL",
-        help="Download audio from a YouTube, YouTube Music or SoundCloud link "
-        "(track, playlist or set) before processing. Repeatable.",
+        help="Directory containing audio files to process",
     )
 
     parser.add_argument(
@@ -334,27 +320,6 @@ def write_report(path: Path, stats: PipelineStats) -> None:
         writer.writerow(["Quarantined", stats.quarantined])
 
 
-def download_from_urls(args: argparse.Namespace) -> int:
-    """Download --url links into the input directory. Returns 0 on success."""
-    from .downloader import DownloadError, UnsupportedURLError, check_downloader, download_urls
-
-    if not check_downloader():
-        console.print(
-            "[red]Error:[/red] --url needs yt-dlp and ffmpeg.\n"
-            "  pip install yt-dlp\n"
-            "  macOS: brew install ffmpeg   Linux: apt install ffmpeg"
-        )
-        return 1
-    try:
-        files = download_urls(args.url, args.input_directory, quiet=args.quiet)
-    except (UnsupportedURLError, DownloadError) as e:
-        console.print(f"[red]Error:[/red] {e}")
-        return 1
-    if not args.quiet:
-        console.print(f"Downloaded {len(files)} new file(s) to {args.input_directory}\n")
-    return 0
-
-
 async def run_async(args: argparse.Namespace) -> int:
     """Run the pipeline asynchronously."""
     # Load config
@@ -369,11 +334,6 @@ async def run_async(args: argparse.Namespace) -> int:
             "Get a free key at: https://acoustid.org/new-application"
         )
         return 1
-
-    # Download any URLs first; downloads land in the input directory
-    if args.url:
-        if download_from_urls(args) != 0:
-            return 1
 
     # Validate input directory
     if not args.input_directory.exists():
@@ -487,10 +447,6 @@ def main() -> int:
         console.print(f"Created config file: {config_path}")
         console.print("Edit this file to add your AcoustID API key.")
         return 0
-
-    # With --url the input directory is optional (defaults to a downloads folder)
-    if args.url and args.input_directory is None:
-        args.input_directory = Path("crate-digger-downloads")
 
     # Require input directory for normal operation
     if not hasattr(args, "input_directory") or args.input_directory is None:

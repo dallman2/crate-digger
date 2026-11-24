@@ -8,7 +8,6 @@ Music metadata reconstruction tool using acoustic fingerprinting. Designed for r
 - **MusicBrainz Integration**: Fetches high-quality metadata (title, artist, album, year, genre)
 - **BPM & Key Detection**: Extracts DJ-friendly BPM and musical key (Camelot/OpenKey/Musical notation)
 - **Rekordbox Ready**: Writes tags in formats compatible with DJ software
-- **Link Ingest**: Download from YouTube, YouTube Music and SoundCloud links (tracks, playlists, sets) with `--url`
 - **Google Takeout Support**: Falls back to companion JSON files when fingerprinting fails
 - **Resumable**: SQLite cache tracks progress; interrupt anytime and resume later
 - **Parallel Processing**: Fingerprinting and analysis run on multiple cores
@@ -116,7 +115,6 @@ Options:
   --verbose, -v           Detailed output
   --quiet, -q             Minimal output
   --report PATH           Write CSV report
-  --url URL               Download from a YouTube/YouTube Music/SoundCloud link first (repeatable)
   --init-config           Create default config file
 ```
 
@@ -131,18 +129,6 @@ crate-digger --sample 50 --dry-run ~/Music
 # Reproducible test (same files each time)
 crate-digger --sample 50 --seed 42 --dry-run ~/Music
 ```
-
-### Download from links
-
-Requires `ffmpeg` on your PATH (`yt-dlp` is installed as a dependency).
-
-```bash
-# Download, then fingerprint/tag the results (saved to ./crate-digger-downloads by default)
-crate-digger --url https://soundcloud.com/artist/some-set
-crate-digger --url https://music.youtube.com/playlist?list=... ~/Music/new
-```
-
-Audio is saved as MP3 (V0). Only use this for content you have the right to download.
 
 ### Process Google Takeout export
 
