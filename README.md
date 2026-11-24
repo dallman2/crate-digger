@@ -6,6 +6,7 @@ A set of CLI tools for building and repairing a music library, under one command
 |---------|--------------|
 | `crate tag <dir>` | Identify tracks by acoustic fingerprint and write title/artist/album/BPM/key tags |
 | `crate ytm <playlist>` | Download a YouTube Music playlist as a tagged album of 256 kbps `.m4a` files |
+| `crate soundcloud <url>` | Download a SoundCloud track or set as tagged audio files |
 | `crate takeout-tags <dir>` | Fill empty tags from Google Takeout's `music uploads metadata.csv` |
 | `crate rekordbox relocate <dir>` | Point missing Rekordbox tracks at re-downloaded files |
 | `crate inspect <file>...` | Show a file's length, bitrate, cover art and tags |
@@ -313,6 +314,24 @@ crate ytm PL... --browser safari --keep-albums --album "Late Night"
   the song. `crate ytm` gets the playable IDs from YouTube Music's API, so those tracks still download.
 - Re-running only fetches tracks you don't already have (tracked in `.archive.txt`).
 - Public and unlisted playlists only.
+
+### `crate soundcloud`: SoundCloud tracks and sets
+
+```bash
+crate soundcloud https://soundcloud.com/artist/sets/some-album
+crate soundcloud https://soundcloud.com/artist/track --out ~/Music/new
+```
+
+- Accepts a track, set (playlist/album) or artist URL, including `on.soundcloud.com` share links.
+  Needs `yt-dlp` and `ffmpeg` on PATH (`brew install yt-dlp ffmpeg`).
+- Saves to `~/Music/SoundCloud/<set title>/`. Sets get `NN - Artist - Title` names, track numbers
+  and the set title as album; `--keep-albums` leaves each track's own album tag alone.
+- Audio is kept in SoundCloud's native format (no re-encode). Pass `--browser chrome` to use your
+  login cookies for Go+ quality.
+- Re-running only fetches tracks you don't already have (tracked in `.archive.txt`).
+- Public and unlisted tracks only.
+
+Then run `crate tag` on the folder to add BPM/key, and `crate rekordbox` to get it into Rekordbox.
 
 ### `crate takeout-tags`: Google Takeout CSV
 
