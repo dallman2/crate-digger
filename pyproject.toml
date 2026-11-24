@@ -1,12 +1,12 @@
 [project]
 name = "crate-digger"
 version = "0.1.0"
-description = "Music metadata reconstruction tool using acoustic fingerprinting"
+description = "CLI tools for building and repairing a music library: fingerprint tagging, YouTube Music downloads, Takeout and Rekordbox repair"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "dallman" }]
-keywords = ["music", "metadata", "acoustid", "musicbrainz", "dj", "rekordbox"]
+keywords = ["music", "metadata", "acoustid", "musicbrainz", "dj", "rekordbox", "youtube-music", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -32,9 +32,15 @@ dependencies = [
 [project.optional-dependencies]
 # librosa for BPM/key analysis (recommended - easy install)
 analysis = ["librosa>=0.10.0", "numpy>=1.20.0"]
+# `crate ytm`: YouTube Music playlist downloads (also needs yt-dlp + ffmpeg on PATH)
+ytm = ["ytmusicapi>=1.8.0"]
+# `crate rekordbox`: Rekordbox master.db access
+rekordbox = ["pyrekordbox>=0.3.0"]
+all = ["crate-digger[analysis,ytm,rekordbox]"]
 dev = ["pytest>=7.0.0", "pytest-asyncio>=0.21.0", "ruff>=0.1.0"]
 
 [project.scripts]
+crate = "crate_digger.cli:main"
 crate-digger = "crate_digger.cli:main"
 
 [build-system]
