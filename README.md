@@ -7,6 +7,7 @@ A set of CLI tools for building and repairing a music library, under one command
 | `crate tag <dir>` | Identify tracks by acoustic fingerprint and write title/artist/album/BPM/key tags |
 | `crate ytm <playlist>` | Download a YouTube Music playlist as a tagged album of 256 kbps `.m4a` files |
 | `crate soundcloud <url>` | Download a SoundCloud track or set as tagged audio files |
+| `crate split <file>` | Split one long full-album recording into tagged per-song files |
 | `crate takeout-tags <dir>` | Fill empty tags from Google Takeout's `music uploads metadata.csv` |
 | `crate rekordbox relocate <dir>` | Point missing Rekordbox tracks at re-downloaded files |
 | `crate inspect <file>...` | Show a file's length, bitrate, cover art and tags |
@@ -77,7 +78,7 @@ uv tool install -e '.[all]'
 
 | Extra | Needed for |
 |-------|-----------|
-| `analysis` | BPM/key detection in `crate tag` (librosa) |
+| `analysis` | BPM/key detection in `crate tag`; tempo/novelty detection in `crate split` (librosa) |
 | `ytm` | `crate ytm` (ytmusicapi; also `brew install yt-dlp ffmpeg`) |
 | `rekordbox` | `crate rekordbox` (pyrekordbox) |
 | `all` | everything above |
@@ -333,6 +334,69 @@ crate soundcloud https://soundcloud.com/artist/track --out ~/Music/new
 
 Then run `crate tag` on the folder to add BPM/key, and `crate rekordbox` to get it into Rekordbox.
 
+### `crate split`: one long album recording -> songs
+
+```bash
+crate split album.mp3 --dry-run                  # print the proposed split as JSON, cut nothing
+crate split album.mp3                            # writes ./album/01 - Track 01.mp3, ...
+crate split album.m4a --tracklist tracks.txt --artist "Band" --year 1999
+crate split mix.flac --target-tracks 14          # you know the track count
+crate split album.mp3 --dry-run --plan-file plan.json   # analyze, edit plan.json, then:
+crate split --from-plan plan.json
+```
+
+Takes any file ffmpeg can read (typically a ~1 hour album, songs 30 s to 6 min) and writes
+`NN - <title>.<ext>` files with title, track number/total, album, artist and year tags. The input
+is never modified. Needs `ffmpeg`/`ffprobe`; tempo and novelty detection need the `analysis`
+extra (without it, `--method auto` falls back to silence detection only).
+
+**How boundaries are found.** Five signals are scored 0..1 at every half second and combined
+with a weighted noisy-OR (`1 - prod(1 - w*s)`), so one strong signal is enough and several
+moderate ones reinforce each other:
+
+| Signal | What it measures | Weight |
+|--------|------------------|--------|
+| `silence` | gaps from ffmpeg `silencedetect` (`--silence-threshold -45` dB, `--silence-min-duration 0.6` s) | 0.95 |
+| `dip` | level dropping 6-24 dB below its +-10 s median (fade-outs, quiet joins) | 0.45 |
+| `tempo` | change points in a local tempogram (onset autocorrelation, 40-240 BPM) | 0.75 |
+| `timbre` | Foote novelty (checkerboard kernel) on MFCC self-similarity | 0.55 |
+| `harmony` | Foote novelty on chroma self-similarity | 0.40 |
+
+Novelty and tempo use two kernel sizes (`--novelty-window 30` s half-width, plus one a third of
+that) and keep only changes both agree on, which suppresses verse/chorus changes inside a song.
+Tempo is weighted highest of the non-silence signals because it rarely changes mid-song, which
+is what lets continuous and DJ-mixed albums split. Peaks closer than `--merge-window 5` s are
+one boundary; a boundary needs a score of `0.95 - 0.5 * --sensitivity` (0.70 by default). Then
+segments shorter than `--min-length 20` s are merged into a neighbour (the weaker boundary goes),
+and segments longer than `--max-length 480` s are split at their best remaining candidate; never
+at an arbitrary time. `--target-tracks N` takes the N-1 strongest boundaries instead, and
+`--expect-length SEC` nudges the count toward duration/SEC. `--method tempo,novelty` (or
+`silence`, `auto`) restricts the signals; `--weight tempo=0.9` overrides a weight.
+
+**Tracklists.** `--tracklist FILE` takes `MM:SS Title` / `H:MM:SS Title` lines (also `1. 3:21 -
+Title`, `[3:21] Title`, `Title 3:21`) or JSON (`[{"start": "3:21", "title": "..."}]`). Timestamps
+are snapped to the strongest detected boundary within `--snap-window 8` s
+(`--tracklist-mode exact` cuts exactly at them). A tracklist of titles only sets the track count
+and the names. Without one, tracks are named `Track NN`.
+
+**Plans (for agents and careful humans).** `--dry-run` prints the plan as JSON on stdout (with `"ok": true`): each
+segment's start/end/duration, the confidence of the boundary that starts it, which signals fired
+and their strengths, estimated BPM and key, plus every other candidate boundary with its score.
+`--plan-file` saves it, and `--from-plan` cuts exactly what it says: edit a segment's `start` to
+move a boundary, delete an entry to merge it into the previous track, set `"skip": true` to drop
+it, change `title`, `tags` or `output` (the plan's `edit_notes` field spells out the rules).
+`--json` prints the same plan plus the written files for normal runs, and errors as
+`{"ok": false, "exit_code": N, "error": "..."}`. Same input and options give the same plan.
+Exit codes: 0 ok, 1 cutting/tagging failed, 2 bad option/tracklist/plan, 3 ffmpeg or librosa
+missing, 4 input unreadable, 5 output exists (pass `--overwrite`).
+
+**Cutting.** Lossy inputs (mp3, aac/m4a, opus, vorbis) are cut with stream copy: no re-encode
+and accurate to a codec frame (~25 ms). Lossless inputs (flac, wav, alac) are trimmed
+sample-exactly and re-encoded losslessly to the same codec. `--format mp3|m4a|opus|ogg|flac|alac|wav`
+or `--reencode` re-encodes (`--bitrate`, and `--fade-ms` for a short fade that avoids clicks).
+
+Then run `crate tag` on the output folder to identify the songs by fingerprint and add BPM/key.
+
 ### `crate takeout-tags`: Google Takeout CSV
 
 ```bash
@@ -354,8 +418,8 @@ Rekordbox must be closed. `--apply` backs up `~/Library/Pioneer/rekordbox` first
 
 ### Adding a command
 
-Create `src/crate_digger/commands/<name>.py` defining `NAME`, `HELP`, `add_arguments(parser)`
-and `run(args) -> int`, then add it to `COMMANDS` in `commands/__init__.py`. Shared library code
+Create `src/crate_digger/commands/<name>.py` defining `NAME`, `HELP` (optionally `DESCRIPTION`
+and `EPILOG`), `add_arguments(parser)` and `run(args) -> int`, then add it to `COMMANDS` in `commands/__init__.py`. Shared library code
 lives in `src/crate_digger/core/`.
 
 ## License

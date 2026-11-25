@@ -8,6 +8,6 @@
 To add a tool: create a module here and append it to COMMANDS.
 """
 
-from . import inspect, rekordbox, soundcloud, tag, takeout, ytm
+from . import inspect, rekordbox, soundcloud, split, tag, takeout, ytm
 
-COMMANDS = [tag, ytm, soundcloud, takeout, rekordbox, inspect]
+COMMANDS = [tag, ytm, soundcloud, split, takeout, rekordbox, inspect]
